@@ -1,1 +1,17 @@
-{ "host":"127.0.0.1","port":7811,"token":"REPLACE_WITH_64_HEX_CHARS_GENERATED_BY_INSTALLER","baseUrl":"https://nolag.example.ts.net","libraryDir":"library","cacheDir":"cache","ffmpeg":"ffmpeg","ffprobe":"ffprobe","encoder":"libx264" }
+{
+  "host": "127.0.0.1",
+  "port": 7811,
+  "token": "REPLACE_WITH_64_HEX_CHARS_GENERATED_BY_INSTALLER",
+  "baseUrl": "https://nolag.example.ts.net",
+  "libraryDir": "library",
+  "cacheDir": "cache",
+  "ffmpeg": "ffmpeg",
+  "ffprobe": "ffprobe",
+  "encoder": "libx264",
+  "remote": [
+    {
+      "name": "Elephants Dream (2006)",
+      "url": "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov"
+    }
+  ]
+}

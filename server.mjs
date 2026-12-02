@@ -22,6 +22,7 @@ const C = {
   encoder: cfg.encoder || 'libx264',
   addonId: cfg.addonId || 'org.private.local.library',
   addonName: cfg.addonName || 'Private Library',
+  remote: Array.isArray(cfg.remote) ? cfg.remote : [], // [{ name, url, direct? }] openly licensed films that stay on their own server
 };
 if (!C.token || C.token.length < 32) throw new Error('config.token must be at least 32 characters');
 if (!C.baseUrl.startsWith('https://')) console.warn('warning: baseUrl is not https, Stremio Web will block it');
@@ -88,6 +89,13 @@ function tagsFor(rel) {
     else if (ep) { t.season = 1; t.episode = Number(ep[1]); }
   }
   return t;
+}
+
+// Remote films: nothing is stored here. The add-on relays the bytes (with Range support) from the origin.
+for (const r of C.remote) {
+  if (!r || !/^https:\/\//.test(r.url || '') || !r.name) { console.warn('skipping bad remote entry'); continue; }
+  const id = 'local:' + crypto.createHash('sha1').update(r.url).digest('hex').slice(0, 12);
+  items.set(id, { id, rel: r.url, name: r.name, state: 'ready', file: null, size: 0, note: r.direct ? 'direct link' : 'relay', remote: r.url, direct: !!r.direct });
 }
 
 function scan(dir = C.libraryDir, base = C.libraryDir) {
@@ -197,6 +205,25 @@ function serveFile(req, res, it) {
   s.pipe(res);
 }
 
+async function relay(req, res, it) {
+  const ac = new AbortController();
+  res.on('close', () => ac.abort());
+  const h = {};
+  if (req.headers.range) h.Range = req.headers.range;
+  try {
+    const up = await fetch(it.remote, { method: req.method, headers: h, redirect: 'follow', signal: ac.signal });
+    cors(res);
+    const out = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' };
+    for (const k of ['content-length', 'content-range']) if (up.headers.get(k)) out[k] = up.headers.get(k);
+    res.writeHead(up.status === 200 || up.status === 206 || up.status === 416 ? up.status : 502, out);
+    if (req.method === 'HEAD' || !up.body || up.status === 416) return res.end();
+    const { Readable } = await import('node:stream');
+    const rs = Readable.fromWeb(up.body);
+    rs.on('error', () => res.destroy());
+    rs.pipe(res);
+  } catch (e) { if (!res.headersSent) { res.writeHead(502); } res.end(); }
+}
+
 const server = http.createServer((req, res) => {
   try {
     if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
@@ -218,7 +245,7 @@ const server = http.createServer((req, res) => {
     }
     if (a === 'stream' && (b === 'movie' || b === 'series')) {
       const sid = String(c || '').replace(/\.json$/, '');
-      const mk = it => ({ url: `${C.baseUrl}/${C.token}/media/${it.id.slice(6)}.mp4`, name: 'Private', title: `${it.name} (${it.note})`, behaviorHints: { filename: path.basename(it.rel), videoSize: it.size } });
+      const mk = it => ({ url: it.remote ? (it.direct ? it.remote : `${C.baseUrl}/${C.token}/remote/${it.id.slice(6)}.mp4`) : `${C.baseUrl}/${C.token}/media/${it.id.slice(6)}.mp4`, name: 'Private', title: `${it.name} (${it.note})`, behaviorHints: { filename: path.basename(it.rel), ...(it.size ? { videoSize: it.size } : {}) } });
       let list = [];
       if (sid.startsWith('local:')) { const it = items.get(sid); if (it && it.state === 'ready') list = [it]; }
       else {
@@ -228,6 +255,10 @@ const server = http.createServer((req, res) => {
           (b === 'movie' ? i.episode === undefined : (i.season === Number(x) && i.episode === Number(y))));
       }
       return json(res, 200, { streams: list.map(mk) });
+    }
+    if (a === 'remote' && /^[0-9a-f]{12}\.mp4$/.test(b || '')) {
+      const it = items.get('local:' + b.slice(0, 12));
+      if (it && it.remote) return relay(req, res, it);
     }
     if (a === 'media' && /^[0-9a-f]{12}\.mp4$/.test(b || '')) {
       const it = items.get('local:' + b.slice(0, 12));

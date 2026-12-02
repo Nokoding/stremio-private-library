@@ -55,3 +55,7 @@ Examples:
     library/[kitsu-46474] Show Name - E05.mkv
 
 Files without an ID stay in the add-on's own catalog. Use only files you have the right to watch. The add-on does not search for or download anything.
+
+## Remote films (nothing stored on the PC)
+
+List openly licensed films in `config.json` under `remote`. The add-on relays the bytes from the origin server with Range support, so seeking works and no file is saved. Only URLs listed in config are relayed, so it is not an open proxy. Add `"direct": true` to hand Stremio the origin URL instead of relaying, which only works if the origin allows cross-origin playback.
