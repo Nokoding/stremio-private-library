@@ -23,3 +23,5 @@ Everything is logged to `C:\stremio-addon\changes.log`. Undo with `deploy\99-rol
 Copy `config.json.example` to `config.json`. Fields: host, port, token, baseUrl, libraryDir, cacheDir, ffmpeg, ffprobe, encoder, addonName.
 
 Only use it with media you are allowed to watch.
+
+License: MIT, see LICENSE.
