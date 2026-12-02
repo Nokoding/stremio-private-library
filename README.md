@@ -25,3 +25,18 @@ Copy `config.json.example` to `config.json`. Fields: host, port, token, baseUrl,
 Only use it with media you are allowed to watch.
 
 License: MIT, see LICENSE.
+
+## Reaching it from a device that cannot join the tailnet (Tailscale Funnel)
+
+Funnel makes the add-on reachable from the public internet. The only protection is the long random token in the URL path, plus a lockout that returns 429 to clients that send too many wrong tokens (10 per 10 minutes per client, 100 per 10 minutes in total). A correct token is never blocked.
+
+Turn on:
+
+    tailscale funnel --bg --https=443 http://127.0.0.1:7811
+
+Turn off (back to tailnet only):
+
+    tailscale funnel --https=443 off
+    tailscale serve --bg --https=443 http://127.0.0.1:7811
+
+Rotate the token if the manifest URL ever leaks, then restart the add-on.

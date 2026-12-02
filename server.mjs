@@ -137,6 +137,20 @@ function cors(res) {
   res.setHeader('Cache-Control', 'no-store');
 }
 const json = (res, code, obj) => { const b = JSON.stringify(obj); cors(res); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(b) }); res.end(b); };
+// Lockout for wrong tokens. A correct token is never blocked.
+const FAIL = new Map(); let GLOBAL = { n: 0, t: Date.now() };
+const WINDOW = 10 * 60 * 1000, PER_IP = 10, PER_ALL = 100;
+const clientKey = req => { const x = String(req.headers['x-forwarded-for'] || '').split(',').map(v => v.trim()).filter(Boolean); return x.length ? x[x.length - 1] : (req.socket.remoteAddress || 'unknown'); };
+function badToken(req, res) {
+  const now = Date.now(), k = clientKey(req);
+  if (now - GLOBAL.t > WINDOW) GLOBAL = { n: 0, t: now };
+  for (const [key, v] of FAIL) if (now - v.t > WINDOW) FAIL.delete(key);
+  const v = FAIL.get(k) || { n: 0, t: now };
+  v.n++; GLOBAL.n++; FAIL.set(k, v);
+  const locked = v.n > PER_IP || GLOBAL.n > PER_ALL;
+  if (v.n === PER_IP + 1) console.log(new Date().toISOString(), 'lockout for', k);
+  res.writeHead(locked ? 429 : 404, locked ? { 'Retry-After': '600' } : {}); res.end();
+}
 const tokOk = t => { const a = Buffer.from(t || ''), b = Buffer.from(C.token); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 
 function serveFile(req, res, it) {
@@ -166,7 +180,7 @@ const server = http.createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     const u = new URL(req.url, 'http://x');
     const parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-    if (!tokOk(parts[0])) { res.writeHead(404); return res.end(); }
+    if (!tokOk(parts[0])) return badToken(req, res);
     const [, a, b, c] = parts;
     if (a === 'manifest.json') return json(res, 200, manifest());
     if (a === 'catalog' && b === 'movie' && c && c.replace(/\.json$/, '') === 'local') {
