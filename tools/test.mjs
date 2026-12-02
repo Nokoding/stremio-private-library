@@ -5,7 +5,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const get = (p, h = {}, method = 'GET') => fetch(base + p, { method, headers: h });
 let r = await get('/wrongtoken/manifest.json'); ok(r.status === 404, 'wrong token gives 404');
 r = await get(`/${token}/manifest.json`); const man = await r.json();
-ok(r.status === 200 && man.resources.includes('stream') && r.headers.get('access-control-allow-origin') === '*', 'manifest 200 with CORS');
+ok(r.status === 200 && man.resources.some(r => (r.name || r) === 'stream') && r.headers.get('access-control-allow-origin') === '*', 'manifest 200 with CORS');
 r = await get(`/${token}/catalog/movie/local.json`); const cat = await r.json();
 ok(cat.metas.length >= 1, `catalog lists ${cat.metas.length} ready items`);
 for (const m of cat.metas) {

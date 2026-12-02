@@ -40,3 +40,18 @@ Turn off (back to tailnet only):
     tailscale serve --bg --https=443 http://127.0.0.1:7811
 
 Rotate the token if the manifest URL ever leaks, then restart the add-on.
+
+## Showing your files under real Stremio titles
+
+Put the title's ID in a folder or file name and the add-on offers that file as a source on that title's page.
+
+- IMDb ID, for example `tt1234567` (read it from the Stremio Web address bar on the title page). Series episodes also need `S01E03` in the path.
+- Kitsu ID, for example `kitsu-46474`, plus `E05` for the episode.
+
+Examples:
+
+    library/Show Name tt1234567/S01E03.mkv
+    library/Some Movie tt7654321.mp4
+    library/[kitsu-46474] Show Name - E05.mkv
+
+Files without an ID stay in the add-on's own catalog. Use only files you have the right to watch. The add-on does not search for or download anything.

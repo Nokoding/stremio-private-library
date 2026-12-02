@@ -72,6 +72,24 @@ function moovFirst(file) {
   } finally { fs.closeSync(fd); }
 }
 
+// Optional title tags in the path, so a file shows up as a source under the real Stremio title.
+//   IMDb:  any folder or file name containing tt1234567  (add S01E03 for series episodes)
+//   Kitsu: any folder or file name containing kitsu-46474 (add E03 for the episode)
+function tagsFor(rel) {
+  const t = {};
+  const im = /(?:^|[^a-z0-9])(tt\d{6,10})(?![0-9])/i.exec(rel);
+  const ki = /kitsu[-_ :]?(\d{1,8})/i.exec(rel);
+  const se = /S(\d{1,3})\s?E(\d{1,4})/i.exec(rel);
+  const ep = /(?:^|[^a-z0-9])E(?:P)?\s?(\d{1,4})(?![0-9])/i.exec(path.basename(rel));
+  if (im) t.sid = im[1].toLowerCase();
+  else if (ki) t.sid = 'kitsu:' + ki[1];
+  if (t.sid) {
+    if (se) { t.season = Number(se[1]); t.episode = Number(se[2]); }
+    else if (ep) { t.season = 1; t.episode = Number(ep[1]); }
+  }
+  return t;
+}
+
 function scan(dir = C.libraryDir, base = C.libraryDir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
@@ -80,7 +98,7 @@ function scan(dir = C.libraryDir, base = C.libraryDir) {
     const rel = path.relative(base, full).split(path.sep).join('/');
     const id = idFor(rel);
     if (!items.has(id)) {
-      items.set(id, { id, rel, name: nice(e.name), state: 'queued', file: null, size: 0, note: '' });
+      items.set(id, { id, rel, name: nice(e.name), state: 'queued', file: null, size: 0, note: '', ...tagsFor(rel) });
       queue.push(id);
     }
   }
@@ -124,7 +142,12 @@ async function worker() {
 const manifest = () => ({
   id: C.addonId, version: '1.0.0', name: C.addonName,
   description: 'Private library served from my own PC over HTTPS.',
-  resources: ['catalog', 'meta', 'stream'], types: ['movie'], idPrefixes: ['local:'],
+  resources: [
+    { name: 'catalog', types: ['movie'] },
+    { name: 'meta', types: ['movie'], idPrefixes: ['local:'] },
+    { name: 'stream', types: ['movie', 'series'], idPrefixes: ['local:', 'tt', 'kitsu:'] },
+  ],
+  types: ['movie', 'series'], idPrefixes: ['local:', 'tt', 'kitsu:'],
   catalogs: [{ type: 'movie', id: 'local', name: C.addonName }],
   behaviorHints: { configurable: false, configurationRequired: false },
 });
@@ -186,18 +209,25 @@ const server = http.createServer((req, res) => {
     if (a === 'catalog' && b === 'movie' && c && c.replace(/\.json$/, '') === 'local') {
       scan();
       worker();
-      const metas = [...items.values()].filter(i => i.state === 'ready').map(i => ({ id: i.id, type: 'movie', name: i.name }));
+      const metas = [...items.values()].filter(i => i.state === 'ready' && !i.sid).map(i => ({ id: i.id, type: 'movie', name: i.name }));
       return json(res, 200, { metas });
     }
     if (a === 'meta' && b === 'movie') {
       const it = items.get(String(c || '').replace(/\.json$/, ''));
       return it ? json(res, 200, { meta: { id: it.id, type: 'movie', name: it.name } }) : json(res, 200, { meta: null });
     }
-    if (a === 'stream' && b === 'movie') {
-      const it = items.get(String(c || '').replace(/\.json$/, ''));
-      if (!it || it.state !== 'ready') return json(res, 200, { streams: [] });
-      const url = `${C.baseUrl}/${C.token}/media/${it.id.slice(6)}.mp4`;
-      return json(res, 200, { streams: [{ url, name: 'Private', title: `${it.name} (${it.note})`, behaviorHints: { filename: path.basename(it.rel), videoSize: it.size } }] });
+    if (a === 'stream' && (b === 'movie' || b === 'series')) {
+      const sid = String(c || '').replace(/\.json$/, '');
+      const mk = it => ({ url: `${C.baseUrl}/${C.token}/media/${it.id.slice(6)}.mp4`, name: 'Private', title: `${it.name} (${it.note})`, behaviorHints: { filename: path.basename(it.rel), videoSize: it.size } });
+      let list = [];
+      if (sid.startsWith('local:')) { const it = items.get(sid); if (it && it.state === 'ready') list = [it]; }
+      else {
+        scan(); worker();
+        const [base, x, y] = sid.startsWith('kitsu:') ? [sid.split(':').slice(0, 2).join(':'), '1', sid.split(':')[2]] : sid.split(':');
+        list = [...items.values()].filter(i => i.state === 'ready' && i.sid === base &&
+          (b === 'movie' ? i.episode === undefined : (i.season === Number(x) && i.episode === Number(y))));
+      }
+      return json(res, 200, { streams: list.map(mk) });
     }
     if (a === 'media' && /^[0-9a-f]{12}\.mp4$/.test(b || '')) {
       const it = items.get('local:' + b.slice(0, 12));
