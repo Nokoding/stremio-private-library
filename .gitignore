@@ -1,0 +1,8 @@
+config.json
+cache/
+library/
+logs/
+backup/
+changes.log
+*.part
+node_modules/
