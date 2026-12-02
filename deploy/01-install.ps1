@@ -49,7 +49,9 @@ if (-not $SkipPower) {
   Note 'CHANGE power: sleep never and lid close does nothing, on AC only. Battery behavior unchanged.'
 }
 
-$act = New-ScheduledTaskAction -Execute (Get-Command node).Source -Argument 'server.mjs' -WorkingDirectory $Root
+Copy-Item "$Src\deploy\start-hidden.vbs" "$Root\start-hidden.vbs" -Force
+Note 'CHANGE copied start-hidden.vbs'
+$act = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$Root\start-hidden.vbs`"" -WorkingDirectory $Root
 $trg = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
 Register-ScheduledTask -TaskName 'StremioAddon' -Action $act -Trigger $trg -Settings $set -Description 'Private Stremio add-on (127.0.0.1 only)' -Force | Out-Null
